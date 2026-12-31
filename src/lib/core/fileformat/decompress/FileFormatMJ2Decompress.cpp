@@ -197,7 +197,7 @@ bool FileFormatMJ2Decompress::read_jp2x([[maybe_unused]] uint8_t* headerData,
   // for(uint8_t i = 0; i < tk->num_jp2x_; i++)
   //   tk->jp2xdata_[i] = headerData[i];
 
-  throw new std::runtime_error("unimplemented");
+  throw std::runtime_error("jp2x box not implemented");
 }
 bool FileFormatMJ2Decompress::read_jsub(uint8_t* headerData, uint32_t headerSize)
 {
