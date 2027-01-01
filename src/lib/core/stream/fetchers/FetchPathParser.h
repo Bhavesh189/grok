@@ -77,6 +77,43 @@ private:
                    withoutSecrets(url).c_str());
       throw std::runtime_error("Invalid HTTPS URL: no bucket/key separator");
     }
+    if(url[0] == '[')
+    {
+      // Bracketed IPv6 literal: [host] or [host]:port
+      size_t close = url.find(']');
+      if(close == std::string::npos || close > slash)
+      {
+        grklog.error("Invalid HTTPS URL: unterminated IPv6 host in: %s",
+                     withoutSecrets(url).c_str());
+        throw std::runtime_error("Invalid HTTPS URL: unterminated IPv6 host");
+      }
+      parsed.host = url.substr(1, close - 1);
+      if(close + 1 == slash)
+      {
+        parsed.port = default_port;
+      }
+      else if(url[close + 1] == ':')
+      {
+        std::string port_str = url.substr(close + 2, slash - close - 2);
+        try
+        {
+          parsed.port = port_str.empty() ? default_port : std::stoi(port_str);
+        }
+        catch(const std::exception& e)
+        {
+          grklog.error("Invalid port in HTTPS URL: %s, using default %d",
+                       withoutSecrets(port_str).c_str(), default_port);
+          parsed.port = default_port;
+        }
+      }
+      else
+      {
+        grklog.error("Invalid HTTPS URL: unexpected characters after IPv6 host in: %s",
+                     withoutSecrets(url).c_str());
+        throw std::runtime_error("Invalid HTTPS URL: unexpected characters after IPv6 host");
+      }
+      return;
+    }
     size_t colon = url.find(':');
     if(colon > slash)
     {
