@@ -1253,7 +1253,7 @@ private:
         parsed.host = endpoint.substr(0, portPos);
         try
         {
-          parsed.port = std::stoi(endpoint.substr(portPos + 1));
+          parsed.port = FetchPathParser::parsePort(endpoint.substr(portPos + 1), defaultPort);
         }
         catch(...)
         {
@@ -1305,7 +1305,7 @@ private:
       host = hostPort.substr(0, colonPos);
       try
       {
-        parsed.port = std::stoi(hostPort.substr(colonPos + 1));
+        parsed.port = FetchPathParser::parsePort(hostPort.substr(colonPos + 1), useHttps() ? 443 : 80);
       }
       catch(...)
       {
@@ -1365,7 +1365,7 @@ private:
       parsed.host = hostPort.substr(0, colonPos);
       try
       {
-        parsed.port = std::stoi(hostPort.substr(colonPos + 1));
+        parsed.port = FetchPathParser::parsePort(hostPort.substr(colonPos + 1), 80);
       }
       catch(...)
       {

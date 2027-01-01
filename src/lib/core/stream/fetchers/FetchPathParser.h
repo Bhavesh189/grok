@@ -26,6 +26,21 @@ namespace grk
 class FetchPathParser
 {
 public:
+  // Parse a port strictly: the whole string must be a decimal number in
+  // [1, 65535]. An empty string yields default_port. Anything else
+  // (trailing junk, a sign, zero, out of range) throws, instead of
+  // std::stoi silently accepting a prefix such as "443junk" or "-1".
+  static int parsePort(const std::string& port_str, int default_port)
+  {
+    if(port_str.empty())
+      return default_port;
+    size_t used = 0;
+    int port = std::stoi(port_str, &used);
+    if(used != port_str.size() || port < 1 || port > 65535)
+      throw std::runtime_error("Invalid port: " + port_str);
+    return port;
+  }
+
   static void parseVsiPath(std::string& url, ParsedFetchPath& parsed, const std::string& prefix)
   {
     std::string full_prefix = "/" + prefix + "/";
@@ -93,14 +108,13 @@ private:
                    withoutSecrets(port_str).c_str());
       try
       {
-        parsed.port = port_str.empty() ? default_port : std::stoi(port_str);
+        parsed.port = parsePort(port_str, default_port);
         grklog.debug("Parsed port: %d", parsed.port);
       }
       catch(const std::exception& e)
       {
-        grklog.error("Invalid port in HTTPS URL: %s, using default %d",
-                     withoutSecrets(port_str).c_str(), default_port);
-        parsed.port = default_port;
+        grklog.error("Invalid port in HTTPS URL: %s", withoutSecrets(port_str).c_str());
+        throw std::runtime_error("Invalid port in HTTPS URL: " + port_str);
       }
     }
   }
