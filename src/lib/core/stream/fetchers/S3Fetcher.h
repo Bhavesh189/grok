@@ -1658,18 +1658,91 @@ private:
       return 0;
 
     struct tm tm = {};
-    if(sscanf(str.c_str(), "%d-%d-%dT%d:%d:%d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour,
-              &tm.tm_min, &tm.tm_sec) >= 6)
+    int consumed = 0;
+    if(sscanf(str.c_str(), "%d-%d-%dT%d:%d:%d%n", &tm.tm_year, &tm.tm_mon, &tm.tm_mday,
+              &tm.tm_hour, &tm.tm_min, &tm.tm_sec, &consumed) < 6)
+      return 0;
+
+    if(tm.tm_mon < 1 || tm.tm_mon > 12 || tm.tm_mday < 1 || tm.tm_mday > 31 ||
+       tm.tm_hour < 0 || tm.tm_hour > 23 || tm.tm_min < 0 || tm.tm_min > 59 || tm.tm_sec < 0 ||
+       tm.tm_sec > 59)
+      return 0;
+
+    const char* rest = str.c_str() + consumed;
+    // Skip fractional seconds, if present.
+    if(*rest == '.')
     {
-      tm.tm_year -= 1900;
-      tm.tm_mon -= 1;
-#ifdef _WIN32
-      return _mkgmtime(&tm);
-#else
-      return timegm(&tm);
-#endif
+      ++rest;
+      if(*rest < '0' || *rest > '9')
+        return 0;
+      while(*rest >= '0' && *rest <= '9')
+        ++rest;
     }
-    return 0;
+
+    long offsetSeconds = 0;
+    if(*rest == 'Z' || *rest == 'z')
+    {
+      ++rest;
+    }
+    else if(*rest == '+' || *rest == '-')
+    {
+      const int sign = (*rest == '+') ? 1 : -1;
+      ++rest;
+      int offsetHour = 0;
+      int offsetMinute = 0;
+      int offsetConsumed = 0;
+      if(sscanf(rest, "%2d%n", &offsetHour, &offsetConsumed) < 1 || offsetConsumed != 2)
+        return 0;
+      rest += offsetConsumed;
+      const bool hasColon = (*rest == ':');
+      if(hasColon)
+        ++rest;
+      if(hasColon || *rest != '\0')
+      {
+        if(sscanf(rest, "%2d%n", &offsetMinute, &offsetConsumed) < 1 || offsetConsumed != 2)
+          return 0;
+        rest += offsetConsumed;
+      }
+      if(offsetHour > 14 || offsetMinute > 59 || (offsetHour == 14 && offsetMinute != 0))
+        return 0;
+      offsetSeconds = sign * (offsetHour * 3600L + offsetMinute * 60L);
+    }
+    else if(*rest != '\0')
+    {
+      return 0;
+    }
+    if(*rest != '\0')
+      return 0;
+
+    const int year = tm.tm_year;
+    const int month = tm.tm_mon;
+    const int day = tm.tm_mday;
+    tm.tm_year -= 1900;
+    tm.tm_mon -= 1;
+#ifdef _WIN32
+    const time_t parsed = _mkgmtime(&tm);
+#else
+    const time_t parsed = timegm(&tm);
+#endif
+    if(parsed == -1)
+      return 0;
+
+    // Reject dates that timegm() would silently normalize, such as
+    // 2027-02-30.
+    struct tm roundTrip = {};
+#ifdef _WIN32
+    if(gmtime_s(&roundTrip, &parsed) != 0)
+      return 0;
+#else
+    if(!gmtime_r(&parsed, &roundTrip))
+      return 0;
+#endif
+    if(roundTrip.tm_year != year - 1900 || roundTrip.tm_mon != month - 1 ||
+       roundTrip.tm_mday != day || roundTrip.tm_hour != tm.tm_hour ||
+       roundTrip.tm_min != tm.tm_min || roundTrip.tm_sec != tm.tm_sec)
+      return 0;
+
+    return parsed - offsetSeconds;
   }
 
   static std::string urlEncode(const std::string& str)
